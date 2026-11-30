@@ -263,7 +263,7 @@ def classify_member(discord_id):
         )
 
     # Normal IC requirement met
-    if ic_age is not None and ic_age < 14:
+    if ic_age is not None and ic_age < 13:
         return None, None
 
     # OOC activity check
