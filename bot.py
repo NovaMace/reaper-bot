@@ -4,6 +4,7 @@ import os
 import sqlite3
 import asyncio
 from datetime import datetime, timezone, timedelta
+from contextlib import redirect_stdout
 
 import discord
 from discord import app_commands
@@ -1434,7 +1435,7 @@ async def activity_report(interaction: discord.Interaction):
         )
     )
 # --------------------------------------------------
-# TEMP AUDIT LOG
+# AUDIT LOG
 # --------------------------------------------------
 
 def audit_member_activity():
@@ -1462,95 +1463,105 @@ def audit_member_activity():
     finally:
         connection.close()
 
-    print("\n" + "=" * 75)
-    print("REAPER MEMBER ACTIVITY AUDIT")
-    print("=" * 75)
+    # "w" creates the file or overwrites its previous contents.
+    with open("reaper_audit.txt", "w", encoding="utf-8") as audit_file:
+        with redirect_stdout(audit_file):
+            print("\n" + "=" * 75)
+            print("REAPER MEMBER ACTIVITY AUDIT")
+            print("=" * 75)
 
-    for (
-        discord_id,
-        username,
-        display_name,
-        joined_at,
-        sheet_found,
-        sheet_submitted_at,
-        in_server
-    ) in members:
+            for (
+                discord_id,
+                username,
+                display_name,
+                joined_at,
+                sheet_found,
+                sheet_submitted_at,
+                in_server
+            ) in members:
 
-        # Check permanent exclusions
-        excluded = str(discord_id) in {
-            str(member_id) for member_id in EXCLUDED_MEMBER_IDS
-        }
+                # Check permanent exclusions
+                excluded = str(discord_id) in {
+                    str(member_id) for member_id in EXCLUDED_MEMBER_IDS
+                }
 
-        # Get IC and OOC information
-        ic_age = get_ic_age_days(discord_id)
-        ooc_count = count_recent_ooc_posts(discord_id)
+                # Get IC and OOC information
+                ic_age = get_ic_age_days(discord_id)
+                ooc_count = count_recent_ooc_posts(discord_id)
 
-        # Get latest IC date
-        connection = sqlite3.connect("reaper.db")
+                # Get latest IC date
+                connection = sqlite3.connect("reaper.db")
 
-        try:
-            row = connection.execute("""
-                SELECT created_at
-                FROM ic_activity
-                WHERE discord_id = ?
-            """, (discord_id,)).fetchone()
-        finally:
-            connection.close()
+                try:
+                    row = connection.execute("""
+                        SELECT created_at
+                        FROM ic_activity
+                        WHERE discord_id = ?
+                    """, (discord_id,)).fetchone()
+                finally:
+                    connection.close()
 
-        latest_ic_date = row[0] if row else "No IC record"
+                latest_ic_date = row[0] if row else "No IC record"
 
-        # Determine classification
-        classification, reason = classify_member(discord_id)
+                # Determine classification
+                classification, reason = classify_member(discord_id)
 
-        # Explain why someone is not listed
-        if excluded:
-            status = "EXCLUDED"
-            explanation = "Permanently exempt from reports"
+                # Explain why someone is not listed
+                if excluded:
+                    status = "EXCLUDED"
+                    explanation = "Permanently exempt from reports"
 
-        elif not in_server:
-            status = "SKIPPED"
-            explanation = "Not marked as in server"
+                elif not in_server:
+                    status = "SKIPPED"
+                    explanation = "Not marked as in server"
 
-        elif joined_at:
-            joined_date = datetime.fromisoformat(joined_at)
-            days_in_server = (
-                datetime.now(timezone.utc) - joined_date
-            ).total_seconds() / 86400
+                elif joined_at:
+                    joined_date = datetime.fromisoformat(joined_at)
+                    days_in_server = (
+                        datetime.now(timezone.utc) - joined_date
+                    ).total_seconds() / 86400
 
-            if days_in_server < 7:
-                status = "SKIPPED"
-                explanation = f"New-member grace period ({days_in_server:.1f} days)"
+                    if days_in_server < 7:
+                        status = "SKIPPED"
+                        explanation = (
+                            f"New-member grace period "
+                            f"({days_in_server:.1f} days)"
+                        )
 
-            elif not sheet_found:
-                status = "PURGE"
-                explanation = "No character sheet found"
+                    elif not sheet_found:
+                        status = "PURGE"
+                        explanation = "No character sheet found"
 
-            elif ic_age is not None and ic_age < 13:
-                status = "SKIPPED"
-                explanation = f"IC activity is recent ({ic_age:.1f} days)"
+                    elif ic_age is not None and ic_age < 13:
+                        status = "SKIPPED"
+                        explanation = f"IC activity is recent ({ic_age:.1f} days)"
 
-            else:
-                status = classification or "SKIPPED"
-                explanation = reason or "No classification returned"
+                    else:
+                        status = classification or "SKIPPED"
+                        explanation = reason or "No classification returned"
 
-        else:
-            status = "ERROR"
-            explanation = "Missing joined_at date"
+                else:
+                    status = "ERROR"
+                    explanation = "Missing joined_at date"
 
-        print(f"\nMember: {display_name} ({username})")
-        print(f"Discord ID: {discord_id}")
-        print(f"Joined: {joined_at}")
-        print(f"Sheet found: {sheet_found}")
-        print(f"Sheet submitted: {sheet_submitted_at}")
-        print(f"Latest IC post: {latest_ic_date}")
-        print(f"IC age: {ic_age:.2f} days" if ic_age is not None else "IC age: None")
-        print(f"OOC posts (14 days): {ooc_count}")
-        print(f"RESULT: {status}")
-        print(f"REASON: {explanation}")
-        print("-" * 75)
+                print(f"\nMember: {display_name} ({username})")
+                print(f"Discord ID: {discord_id}")
+                print(f"Joined: {joined_at}")
+                print(f"Sheet found: {sheet_found}")
+                print(f"Sheet submitted: {sheet_submitted_at}")
+                print(f"Latest IC post: {latest_ic_date}")
+                print(
+                    f"IC age: {ic_age:.2f} days"
+                    if ic_age is not None
+                    else "IC age: None"
+                )
+                print(f"OOC posts (14 days): {ooc_count}")
+                print(f"RESULT: {status}")
+                print(f"REASON: {explanation}")
+                print("-" * 75)
 
-    print("\nEND OF AUDIT")
-    print("=" * 75)
+            print("\nEND OF AUDIT")
+            print("=" * 75)
 
 # --------------------------------------------------
 # ON READY EVENT
