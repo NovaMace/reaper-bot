@@ -1389,7 +1389,7 @@ async def send_activity_report():
     print(f"Activity report sent in {sent} message(s).")
 
 # --------------------------------------------------
-# SLASH COMMANDS
+# SLASH COMMANDS: ACTIVITY REPORT
 # --------------------------------------------------
 
 @tree.command(
@@ -1434,6 +1434,45 @@ async def activity_report(interaction: discord.Interaction):
             f"REAPER activity report posted "
         )
     )
+
+# --------------------------------------------------
+# SLASH COMMAND: AUDIT REPORT
+# --------------------------------------------------
+@tree.command(
+    name="audit",
+    description="Generate the member activity audit",
+    guild=discord.Object(id=TEST_GUILD_ID)
+)
+async def audit(interaction: discord.Interaction):
+    # Check authorization before building or posting anything.
+    if not is_approved_admin(interaction):
+        await interaction.response.send_message(
+            "You are not authorized to use REAPER commands here.",
+            ephemeral=True
+        )
+        return
+
+    # Acknowledge the request before generating the report.
+    await interaction.response.defer(
+        ephemeral=True,
+        thinking=True
+    )
+    try:
+        audit_member_activity()
+
+        await interaction.channel.send(
+            "Audit report:",
+            file=discord.File("reaper_audit.txt")
+        )
+
+        await interaction.edit_original_response(
+            content="Audit report posted in this channel."
+        )
+
+    except Exception as error:
+        await interaction.edit_original_response(
+            content=f"Audit failed: {error}"
+        )
 # --------------------------------------------------
 # AUDIT LOG
 # --------------------------------------------------
